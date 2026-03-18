@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>装备维护室（动力岗）排班考勤系统</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif; font-size: 13px; background: #f0f2f5; color: #333; }
+
+/* ── Top bar ── */
+.topbar { background: linear-gradient(135deg, #1a3a6b, #2d5aa0); color: white; padding: 10px 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }
+.topbar h1 { font-size: 15px; font-weight: bold; flex: 1; }
+.month-display { font-size: 16px; font-weight: bold; min-width: 88px; text-align: center; background: rgba(255,255,255,0.15); padding: 4px 10px; border-radius: 4px; }
+.nav-btn { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 5px 12px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.nav-btn:hover { background: rgba(255,255,255,0.35); }
+.btn { padding: 5px 14px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 500; }
+.btn:hover { opacity: 0.85; }
+.btn-green  { background: #28a745; color: white; }
+.btn-blue   { background: #007bff; color: white; }
+.btn-orange { background: #fd7e14; color: white; }
+.btn-red    { background: #dc3545; color: white; }
+.btn-gray   { background: #6c757d; color: white; }
+.btn-teal   { background: #17a2b8; color: white; }
+.btn-purple { background: #6f42c1; color: white; }
+.vtab { padding: 5px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.vtab-on  { background: white; color: #1a3a6b; }
+.vtab-off { background: rgba(255,255,255,0.2); color: white; }
+.vtab-off:hover { background: rgba(255,255,255,0.35); }
+
+/* ── Info bar ── */
+.infobar { background: #e8f0fe; padding: 6px 16px; font-size: 11px; color: #555; border-bottom: 1px solid #c5d0e6; display: flex; gap: 16px; flex-wrap: wrap; align-items: center; min-height: 30px; }
+
+/* ── Schedule view ── */
+#schedView { padding: 10px; }
+.toolbar { background: white; border-radius: 8px; padding: 12px 16px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+.toolbar-title { color: #1a3a6b; font-size: 15px; font-weight: bold; flex: 1; }
+
+/* Schedule table */
+.sched-wrap { background: white; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); overflow-x: auto; margin-bottom: 10px; }
+.sched-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.sched-table th, .sched-table td { border: 1px solid #ddd; padding: 6px 10px; text-align: center; white-space: nowrap; }
+.sched-table thead th { background: #1a3a6b; color: white; font-weight: bold; padding: 8px 10px; }
+.sched-table thead th.th-emg  { background: #78909c; }
+.sched-table thead th.th-leave { background: #2e7d32; }
+.sched-table thead th.th-remark { background: #37474f; }
+
+.sched-row td { height: 36px; }
+.sched-row-wk td { background: #fff5f5; }
+.sched-row-wk .td-date, .sched-row-wk .td-dow { color: #c0392b; font-weight: bold; }
+
+/* Team cell */
+.td-team { min-width: 130px; font-size: 13px; cursor: pointer; }
+.td-team:hover { filter: brightness(0.95); }
+.team-inner { display: inline-flex; align-items: center; gap: 6px; }
+.team-label { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 3px; opacity: 0.85; letter-spacing: 0.5px; }
+.name-tag { font-size: 13px; font-weight: bold; padding: 3px 10px; border-radius: 4px; }
+
+/* Emergency cell */
+.td-emg { min-width: 130px; color: #bbb; font-size: 12px; cursor: pointer; }
+.td-emg:hover { background: #f0f4ff !important; }
+.td-emg-override { min-width: 130px; font-size: 12px; cursor: pointer; }
+.td-emg-override:hover { filter: brightness(0.95); }
+.emg-inner { display: inline-flex; align-items: center; gap: 5px; }
+.emg-label { font-size: 10px; color: #ccc; padding: 1px 5px; }
+.emg-tag { font-size: 12px; color: #bbb; padding: 2px 8px; border-radius: 4px; background: #f5f5f5; }
+
+/* EMG popup */
+#emgPopup { position: fixed; background: white; border: 1px solid #ddd; border-radius: 10px; padding: 12px 14px; box-shadow: 0 4px 20px rgba(0,0,0,0.18); z-index: 300; display: none; min-width: 220px; }
+
+/* Leave cell */
+.td-leave { min-width: 110px; cursor: pointer; }
+.td-leave:hover { background: #f0fff4 !important; }
+.leave-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.lchip { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+.td-leave-empty { color: #ccc; font-size: 11px; }
+
+/* Date / remark cells */
+.td-date   { font-weight: bold; min-width: 60px; font-size: 13px; }
+.td-dow    { min-width: 26px; font-weight: bold; font-size: 13px; }
+.td-remark { min-width: 130px; text-align: left; font-size: 11px; color: #666; max-width: 180px; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.td-remark:hover { background: #f0f4ff !important; }
+
+/* Leave popup */
+#leavePopup { position: fixed; background: white; border: 1px solid #ddd; border-radius: 10px; padding: 12px 14px; box-shadow: 0 4px 20px rgba(0,0,0,0.18); z-index: 300; display: none; min-width: 160px; }
+#leavePopup .lp-title { font-weight: bold; color: #1a3a6b; margin-bottom: 10px; font-size: 13px; }
+.lp-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; border-radius: 4px; padding: 4px 6px; }
+.lp-row:hover { background: #f5f5f5; }
+.lp-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+.lp-check { width: 16px; height: 16px; cursor: pointer; }
+
+/* Swap / leave log */
+.log-box { background: white; border-radius: 8px; padding: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.1); margin-bottom: 10px; }
+.log-box h4 { color: #1a3a6b; margin-bottom: 8px; font-size: 13px; }
+.log-entry { background: #f8f9fa; border-left: 3px solid #007bff; padding: 5px 10px; border-radius: 4px; margin-bottom: 5px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+.log-entry.leave { border-left-color: #28a745; background: #f0fff4; }
+
+/* ── Attendance table ── */
+.table-wrap { overflow-x: auto; background: white; margin: 10px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+table.att { border-collapse: collapse; font-size: 12px; }
+table.att th, table.att td { border: 1px solid #dde; padding: 2px 3px; text-align: center; white-space: nowrap; }
+table.att thead th { background: #1a3a6b; color: white; font-weight: bold; }
+table.att thead th.s0, table.att thead th.s1, table.att thead th.s2 { z-index: 3; }
+.s0 { position: sticky; left: 0;   min-width: 28px;  background: inherit; z-index: 2; }
+.s1 { position: sticky; left: 28px; min-width: 52px;  background: inherit; z-index: 2; }
+.s2 { position: sticky; left: 80px; min-width: 112px; background: inherit; z-index: 2; text-align: left; padding-left: 5px; }
+table.att td.wkend, table.att th.wkend { background: #ffe4e1 !important; }
+table.att thead th.wkend { background: #c0392b !important; }
+.mc { cursor: pointer; min-width: 22px; font-weight: bold; user-select: none; }
+.mc:hover { filter: brightness(0.88); }
+.mv { color: #1b6b2e; } .mj { color: #bf3600; } .mt { color: #c46f00; }
+.ctotal { min-width: 30px; font-weight: bold; background: #e8f5e9 !important; color: #1b5e20; }
+.cnf    { min-width: 50px; font-weight: bold; background: #fff3e0 !important; color: #bf360c; }
+.chrs   { min-width: 52px; font-weight: bold; background: #e3f2fd !important; color: #0d47a1; }
+.cnote  { min-width: 90px; font-size: 10px; color: #888; max-width: 110px; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+
+/* ── Stats ── */
+.stats-box { margin: 10px; background: white; border-radius: 8px; padding: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-top: 10px; }
+.stats-card { background: #f8f9fa; border-radius: 6px; padding: 10px; border-left: 4px solid #1a3a6b; }
+.stag { display: inline-block; padding: 1px 5px; border-radius: 3px; margin: 1px; background: #e3f2fd; color: #0d47a1; font-size: 10px; }
+
+/* ── Modals ── */
+.ov { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 100; align-items: center; justify-content: center; }
+.ov.show { display: flex; }
+.modal { background: white; border-radius: 10px; padding: 20px; min-width: 320px; max-height: 90vh; overflow-y: auto; box-shadow: 0 8px 32px rgba(0,0,0,0.2); }
+.modal h3 { margin-bottom: 12px; color: #1a3a6b; font-size: 15px; }
+.modal label { font-size: 12px; color: #555; display: block; margin-bottom: 3px; margin-top: 8px; }
+.modal input, .modal select, .modal textarea { width: 100%; border: 1px solid #ccc; border-radius: 5px; padding: 7px; margin-bottom: 6px; font-size: 13px; font-family: inherit; }
+.modal input:focus, .modal select:focus, .modal textarea:focus { outline: none; border-color: #007bff; }
+.mfoot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.sli  { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid #eee; }
+.sli input { flex: 1; }
+.team-block { border-radius: 6px; padding: 10px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>深圳市空管实业发展有限公司 · 技术保障部 · 装备维护室（动力岗）</h1>
+  <button class="nav-btn" onclick="prevMonth()">◀ 上月</button>
+  <span class="month-display" id="monthDisplay"></span>
+  <button class="nav-btn" onclick="nextMonth()">下月 ▶</button>
+  <div style="display:flex;gap:4px">
+    <button class="vtab vtab-on"  id="tab-s" onclick="setView('s')">📅 排班</button>
+    <button class="vtab vtab-off" id="tab-a" onclick="setView('a')">📋 考勤</button>
+  </div>
+  <button class="btn btn-green"  id="exportBtn" onclick="doExport()">📤 导出</button>
+  <button class="btn btn-orange" onclick="showSettings()">👥 人员</button>
+  <button class="btn btn-teal"   onclick="setupDataFile()" id="fsBtn" title="设置数据自动保存文件（Chrome/Edge）">📂 数据文件</button>
+  <button class="btn btn-gray"   onclick="backupData()" title="备份所有数据到JSON文件">💾 备份</button>
+  <button class="btn btn-gray"   onclick="document.getElementById('restoreInput').click()" title="从备份文件恢复数据">↩ 恢复</button>
+  <input type="file" id="restoreInput" accept=".json" style="display:none" onchange="restoreData(event)">
+</div>
+<div class="infobar" id="infobar"></div>
+
+<!-- ═══ SCHEDULE VIEW ═══ -->
+<div id="schedView">
+  <div class="toolbar">
+    <span class="toolbar-title" id="schedTitle"></span>
+    <button class="btn btn-purple" onclick="showTeamSetup()">⚙ 班组设置</button>
+    <button class="btn btn-teal"   onclick="showAutoModal()">🔄 自动排班</button>
+    <button class="btn btn-green"  onclick="applyToAtt()">✓ 生成考勤</button>
+  </div>
+  <!-- Team legend -->
+  <div id="teamLegend" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px 0;padding:0 2px"></div>
+  <!-- Schedule table -->
+  <div class="sched-wrap">
+    <table class="sched-table" id="schedTable"></table>
+  </div>
+  <!-- Swap log only -->
+  <div class="log-box">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h4>换班记录</h4>
+      <button class="btn btn-gray" style="font-size:11px;padding:2px 8px" onclick="clearLog('swap')">清空</button>
+    </div>
+    <div id="swapLog"></div>
+  </div>
+</div>
+
+<!-- ═══ ATTENDANCE VIEW ═══ -->
+<div id="attendView" style="display:none">
+  <div class="table-wrap"><table class="att" id="atTable"></table></div>
+  <div class="stats-box">
+    <b style="color:#1a3a6b">本月统计</b>
+    <div class="stats-grid" id="statsGrid"></div>
+  </div>
+</div>
+
+<!-- ══ MODALS ══ -->
+
+<!-- Day edit -->
+<div class="ov" id="dayOv">
+  <div class="modal" style="min-width:360px">
+    <h3 id="dayTitle"></h3>
+    <div id="dayBody"></div>
+    <div class="mfoot">
+      <button class="btn btn-red"  onclick="clearDay()">清空</button>
+      <button class="btn btn-gray" onclick="closeOv('dayOv')">取消</button>
+      <button class="btn btn-blue" onclick="saveDay()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Auto schedule -->
+<div class="ov" id="autoOv">
+  <div class="modal" style="min-width:360px">
+    <h3>自动排班</h3>
+    <p style="font-size:12px;color:#888;margin-bottom:10px">四班倒 A→B→C→D→A 循环，自动填满整月</p>
+    <label>第1日 由哪班值班？</label>
+    <select id="autoStart"></select>
+    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:6px">
+      <input type="checkbox" id="autoOvw" checked> 覆盖已有排班
+    </label>
+    <div class="mfoot">
+      <button class="btn btn-gray"  onclick="closeOv('autoOv')">取消</button>
+      <button class="btn btn-green" onclick="runAuto()">生成</button>
+    </div>
+  </div>
+</div>
+
+<!-- Team setup -->
+<div class="ov" id="teamOv">
+  <div class="modal" style="min-width:440px">
+    <h3>班组设置</h3>
+    <p style="font-size:12px;color:#888;margin-bottom:12px">四班倒，每班2人。可设置班组名称和成员。</p>
+    <div id="teamBody"></div>
+    <div class="mfoot">
+      <button class="btn btn-gray"  onclick="closeOv('teamOv')">取消</button>
+      <button class="btn btn-green" onclick="saveTeams()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Leave popup (inline, appears near clicked cell) -->
+<div id="leavePopup">
+  <div class="lp-title" id="lpTitle">选择休假人员</div>
+  <div id="lpRows"></div>
+  <div style="margin-top:10px;display:flex;gap:6px;justify-content:flex-end">
+    <button class="btn btn-red"  style="font-size:11px;padding:3px 10px" onclick="clearLeaveDay()">清空</button>
+    <button class="btn btn-green" style="font-size:11px;padding:3px 10px" onclick="closeLeavePopup()">完成</button>
+  </div>
+</div>
+
+<!-- Emergency team popup -->
+<div id="emgPopup">
+  <div class="lp-title" id="emgTitle">后备应急班组</div>
+  <div id="emgTeamBtns" style="margin-bottom:8px;display:flex;gap:4px;flex-wrap:wrap"></div>
+  <div id="emgCustomRows"></div>
+  <div style="margin-top:10px;display:flex;gap:6px;justify-content:flex-end">
+    <button class="btn btn-orange" style="font-size:11px;padding:3px 10px" onclick="resetEmg()">恢复默认</button>
+    <button class="btn btn-green"  style="font-size:11px;padding:3px 10px" onclick="saveEmgCustom()">保存</button>
+  </div>
+</div>
+
+<!-- Swap edit -->
+<div class="ov" id="swapEditOv">
+  <div class="modal" style="min-width:340px">
+    <h3 id="swapEditTitle">编辑换班记录</h3>
+    <label>换班原因</label>
+    <input type="text" id="swapEditReason" placeholder="请假/出差...">
+    <div class="mfoot">
+      <button class="btn btn-gray" onclick="closeOv('swapEditOv')">取消</button>
+      <button class="btn btn-blue" onclick="saveSwapEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Remark edit -->
+<div class="ov" id="remarkOv">
+  <div class="modal" style="min-width:340px">
+    <h3 id="remarkTitle">编辑备注</h3>
+    <textarea id="remarkInput" rows="3" placeholder="如：节假日、特殊安排..."></textarea>
+    <div class="mfoot">
+      <button class="btn btn-red"  onclick="clearRemark()">清除</button>
+      <button class="btn btn-gray" onclick="closeOv('remarkOv')">取消</button>
+      <button class="btn btn-blue" onclick="saveRemark()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Note (attendance) -->
+<div class="ov" id="noteOv">
+  <div class="modal">
+    <h3>备注</h3>
+    <p id="noteCtx" style="font-size:12px;color:#888;margin-bottom:8px"></p>
+    <textarea id="noteInput" rows="3" placeholder="例：休年假..."></textarea>
+    <div class="mfoot">
+      <button class="btn btn-red"  onclick="clearNote()">清除</button>
+      <button class="btn btn-gray" onclick="closeOv('noteOv')">取消</button>
+      <button class="btn btn-blue" onclick="saveNote()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Staff settings -->
+<div class="ov" id="staffOv">
+  <div class="modal" style="min-width:420px">
+    <h3>人员管理</h3>
+    <p style="font-size:11px;color:#888;margin-bottom:8px">缩写：排班表中显示的单字（如"蒋"）</p>
+    <div id="staffList"></div>
+    <button class="btn btn-blue" style="margin-top:10px;width:100%" onclick="addStaff()">+ 添加</button>
+    <div class="mfoot">
+      <button class="btn btn-gray"  onclick="closeOv('staffOv')">取消</button>
+      <button class="btn btn-green" onclick="saveStaff()">保存</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept=".xls,.xlsx" style="display:none" onchange="handleFile(event)">
+
+<script>
+// ═══════════════════════════════════════════════════════
+// Constants
+// ═══════════════════════════════════════════════════════
+const SHIFTS = [
+  { key:'行政班', label:'行政班 08:30-16:30', nightMeal:false, hours:6.5  },
+  { key:'中班',   label:'中班   08:30-19:30', nightMeal:false, hours:10.5 },
+  { key:'短班',   label:'短班   19:30-21:30', nightMeal:false, hours:2.0  },
+  { key:'晚班',   label:'晚班   21:30-24:00', nightMeal:false, hours:2.5  },
+  { key:'早班',   label:'早班   00:00-08:30', nightMeal:true,  hours:8.5  },
+]
+const MARKS = ['','v','加','△']
+const NIGHT_MEAL = 30
+const SK = 'atc_v4'
+const DOW = ['日','一','二','三','四','五','六']
+const TEAM_COLORS = ['#e53935','#1976d2','#2e7d32','#7b1fa2']
+const TEAM_BG     = ['#ffebee','#e3f2fd','#e8f5e9','#f3e5f5']
+// Default person colors for leave display
+const PERSON_COLORS = ['#ff9800','#4caf50','#2196f3','#9c27b0','#8bc34a','#ff5722','#ffc107','#00bcd4']
+const PERSON_BG     = ['#fff3e0','#e8f5e9','#e3f2fd','#f3e5f5','#f1f8e9','#fbe9e7','#fffde7','#e0f7fa']
+
+const SHIFT_MAP = {
+  '行政班08:30-16:30':'行政班','行政班 08:30-16:30':'行政班',
+  '中班08:30-19:30':'中班','中班 08:30-19:30':'中班',
+  '短班19:30-21:30':'短班','短班 19:30-21:30':'短班',
+  '晚班21:30-24:00':'晚班','晚班 21:30-24:00':'晚班',
+  '早班00:00-08:30':'早班','早班00:00-8:30':'早班','早班 00:00-08:30':'早班',
+}
+
+// ═══════════════════════════════════════════════════════
+// State
+// ═══════════════════════════════════════════════════════
+const now = new Date()
+let VIEW = 's'
+let S = {
+  year: now.getFullYear(), month: now.getMonth()+1,
+  staff: [
+    {id:1,name:'蒋孙卫',abbr:'蒋',color:'#ff9800',bg:'#fff3e0'},
+    {id:2,name:'潘基杰',abbr:'潘',color:'#4caf50',bg:'#e8f5e9'},
+    {id:3,name:'李建新',abbr:'新',color:'#2196f3',bg:'#e3f2fd'},
+    {id:4,name:'唐平安',abbr:'唐',color:'#9c27b0',bg:'#f3e5f5'},
+    {id:5,name:'张永茂',abbr:'张',color:'#8bc34a',bg:'#f1f8e9'},
+    {id:6,name:'卢家乾',abbr:'卢',color:'#ff5722',bg:'#fbe9e7'},
+    {id:7,name:'黄建明',abbr:'黄',color:'#f9a825',bg:'#fffde7'},
+    {id:8,name:'江芳荃',abbr:'江',color:'#00bcd4',bg:'#e0f7fa'},
+  ],
+  teams: [
+    {id:'A',name:'A班',memberIds:[8,2]},
+    {id:'B',name:'B班',memberIds:[7,5]},
+    {id:'C',name:'C班',memberIds:[6,3]},
+    {id:'D',name:'D班',memberIds:[4,1]},
+  ],
+  schedule: {},   // [mkey][d] = [id,id]; [mkey].swapLog; [mkey].remarks[d]
+  leave: {},      // [mkey] = [{id,staffId,from,to,note}]
+  data: {}        // attendance marks
+}
+
+// ═══════════════════════════════════════════════════════
+// IndexedDB helpers (store FileSystem handle across sessions)
+// ═══════════════════════════════════════════════════════
+function _idbOpen() {
+  return new Promise((res,rej) => {
+    const r = indexedDB.open('atc_db',1)
+    r.onupgradeneeded = e => e.target.result.createObjectStore('kv')
+    r.onsuccess = e => res(e.target.result)
+    r.onerror   = () => rej(r.error)
+  })
+}
+async function idbGet(key) {
+  const db = await _idbOpen()
+  return new Promise((res,rej) => { const r=db.transaction('kv','readonly').objectStore('kv').get(key); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error) })
+}
+async function idbSet(key,val) {
+  const db = await _idbOpen()
+  return new Promise((res,rej) => { const tx=db.transaction('kv','readwrite'); tx.objectStore('kv').put(val,key); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error) })
+}
+
+// ═══════════════════════════════════════════════════════
+// File System storage
+// ═══════════════════════════════════════════════════════
+let _fsHandle = null, _fsBusy = false
+const _fsData  = () => ({staff:S.staff,teams:S.teams,schedule:S.schedule,leave:S.leave,data:S.data})
+const _applyData = p => {
+  if(p.staff)    S.staff    = p.staff
+  if(p.teams)    S.teams    = p.teams
+  if(p.schedule) S.schedule = p.schedule
+  if(p.leave)    S.leave    = p.leave
+  if(p.data)     S.data     = p.data
+}
+async function fsSaveAsync() {
+  if(!_fsHandle || _fsBusy) return
+  _fsBusy = true
+  try {
+    const w = await _fsHandle.createWritable()
+    await w.write(JSON.stringify(_fsData(), null, 2))
+    await w.close()
+    const btn = document.getElementById('fsBtn')
+    if(btn) { btn.style.background='#17a2b8'; btn.title='数据已自动保存 · 点击重新选择文件' }
+  } catch(e) {
+    console.warn('FS save failed:', e)
+    _fsHandle = null
+    const btn = document.getElementById('fsBtn')
+    if(btn) { btn.style.background='#dc3545'; btn.title='文件保存失败，点击重新设置' }
+  }
+  _fsBusy = false
+}
+async function initFS() {
+  try {
+    const h = await idbGet('fsHandle')
+    if(h) {
+      const perm = await h.queryPermission({mode:'readwrite'})
+      if(perm === 'granted') {
+        _fsHandle = h
+        const file = await h.getFile()
+        _applyData(JSON.parse(await file.text()))
+        const btn = document.getElementById('fsBtn')
+        if(btn) { btn.style.background='#17a2b8'; btn.title=`已连接: ${h.name}` }
+        return
+      }
+      // Permission not auto-granted — load from localStorage, but keep handle reference for when user interacts
+      _fsHandle = h
+      const btn = document.getElementById('fsBtn')
+      if(btn) { btn.style.background='#fd7e14'; btn.title='点击重新授权文件访问权限' }
+    }
+  } catch(e) { console.warn('initFS:', e) }
+  load() // fallback
+}
+async function setupDataFile() {
+  if(!window.showSaveFilePicker) {
+    alert('您的浏览器不支持文件系统API（需要Chrome 86+ 或 Edge 86+）。\n当前数据保存在浏览器缓存中，请使用"备份"功能保存到文件。')
+    return
+  }
+  // If we have a handle with pending permission, try to re-request first
+  if(_fsHandle) {
+    try {
+      const perm = await _fsHandle.requestPermission({mode:'readwrite'})
+      if(perm === 'granted') {
+        const file = await _fsHandle.getFile()
+        const p = JSON.parse(await file.text())
+        const btn = document.getElementById('fsBtn')
+        if(btn) { btn.style.background='#17a2b8'; btn.title=`已连接: ${_fsHandle.name}` }
+        if(confirm(`已重新连接文件: ${_fsHandle.name}\n\n[确定] 从文件加载数据\n[取消] 保持当前数据并继续保存到此文件`)) {
+          _applyData(p); render()
+        } else {
+          await fsSaveAsync()
+        }
+        return
+      }
+    } catch(e) {}
+  }
+  try {
+    const isOpen = confirm('📂 数据文件设置\n\n[确定] 打开已有数据文件（加载其中数据）\n[取消] 新建数据文件（保存当前数据）')
+    let h
+    if(isOpen) {
+      const [fh] = await window.showOpenFilePicker({
+        types:[{description:'JSON数据文件',accept:{'application/json':['.json']}}]
+      })
+      h = fh
+      const file = await h.getFile()
+      const p = JSON.parse(await file.text())
+      if(!p.staff) { alert('文件格式不正确'); return }
+      if(!confirm(`确定加载文件中的数据？\n文件: ${h.name}\n当前数据将被替换。`)) return
+      _applyData(p)
+    } else {
+      h = await window.showSaveFilePicker({
+        suggestedName:`装备维护室数据_${new Date().toISOString().slice(0,10)}.json`,
+        types:[{description:'JSON数据文件',accept:{'application/json':['.json']}}]
+      })
+    }
+    _fsHandle = h
+    await idbSet('fsHandle', h)
+    await fsSaveAsync()
+    render()
+    alert(`数据文件设置成功！文件: ${h.name}\n以后每次修改都会自动保存到此文件。`)
+  } catch(e) {
+    if(e.name !== 'AbortError') alert('设置失败：' + e.message)
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// Persistence
+// ═══════════════════════════════════════════════════════
+function persist() {
+  localStorage.setItem(SK, JSON.stringify(_fsData()))
+  if(_fsHandle) fsSaveAsync()
+}
+function load() {
+  try {
+    const r = localStorage.getItem(SK); if(!r) return
+    _applyData(JSON.parse(r))
+  } catch(e){ console.warn(e) }
+}
+
+// ═══════════════════════════════════════════════════════
+// Helpers
+// ═══════════════════════════════════════════════════════
+const mk = (y,m) => `${y}-${String(m).padStart(2,'0')}`
+const cmk = () => mk(S.year, S.month)
+const dim = (y,m) => new Date(y,m,0).getDate()
+const isWk = (y,m,d) => { const w=new Date(y,m-1,d).getDay(); return w===0||w===6 }
+const dowOf = (y,m,d) => new Date(y,m-1,d).getDay()
+const byId = id => S.staff.find(x=>x.id===id)
+const teamById = id => S.teams.find(x=>x.id===id)
+const colorIdx = i => i % PERSON_COLORS.length
+
+// Schedule
+function ms()   { if(!S.schedule[cmk()]) S.schedule[cmk()]={}; return S.schedule[cmk()] }
+function gw(d)  { return ms()[d]||[] }
+function sw(d,ids){ ms()[d]=ids; persist() }
+function gRemark(d)   { return (ms().remarks||{})[d]||'' }
+function sRemark(d,v) { if(!ms().remarks) ms().remarks={}; ms().remarks[d]=v; persist() }
+function swapLog()    { return ms().swapLog||[] }
+function addSwap(e)   { if(!ms().swapLog) ms().swapLog=[]; ms().swapLog.push(e); persist() }
+
+// Leave — per-day: S.leave[mkey][d] = [staffId, ...]
+function leaveMD()        { if(!S.leave[cmk()]) S.leave[cmk()]={}; return S.leave[cmk()] }
+function onLeave(d)       { return leaveMD()[d]||[] }
+function setLeaveDay(d,ids){ leaveMD()[d]=ids; persist() }
+function toggleLeave(d,id) {
+  const cur=onLeave(d)
+  const next=cur.includes(id)?cur.filter(x=>x!==id):[...cur,id]
+  setLeaveDay(d,next); persist()
+}
+
+// Emergency team override
+function gEmg(d)     { return (ms().emg||{})[d]||null }
+function sEmg(d,ids) { if(!ms().emg) ms().emg={}; ms().emg[d]=ids; persist() }
+function clearEmg(d) { if(ms().emg&&ms().emg[d]){ delete ms().emg[d]; persist() } }
+
+function emergencyWorkersDefault(d) {
+  const days = dim(S.year,S.month)
+  if(d<days) return gw(d+1)
+  return []
+}
+function emergencyWorkers(d) {
+  const ov = gEmg(d); if(ov) return ov
+  return emergencyWorkersDefault(d)
+}
+
+// Attendance
+function ad()          { if(!S.data[cmk()]) S.data[cmk()]={}; return S.data[cmk()] }
+function sk(id,sh)     { return `${id}|${sh}` }
+function gm(id,sh,d)   { const e=ad()[sk(id,sh)]; return (e&&e.marks&&e.marks[d])||'' }
+function sm(id,sh,d,v) { const k=sk(id,sh),m=ad(); if(!m[k]) m[k]={marks:{},note:''}; m[k].marks[d]=v; persist() }
+function gn(id)        { return ad()[`${id}|_n`]||'' }
+function sn(id,t)      { ad()[`${id}|_n`]=t; persist() }
+function cycle(c)      { return MARKS[(MARKS.indexOf(c)+1)%MARKS.length] }
+
+function sc(id,sh) {
+  let c=0
+  for(let d=1;d<=dim(S.year,S.month);d++) { const v=gm(id,sh,d); if(v==='v'||v==='加') c+=1; else if(v==='△') c+=0.5 }
+  return c
+}
+function nmf(id) { return sc(id,'中班')*NIGHT_MEAL }
+function mhrs(id){ return SHIFTS.reduce((t,sh)=>t+sc(id,sh.key)*sh.hours,0) }
+
+// ═══════════════════════════════════════════════════════
+// View management
+// ═══════════════════════════════════════════════════════
+function setView(v) {
+  VIEW=v
+  document.getElementById('schedView').style.display  = v==='s'?'':'none'
+  document.getElementById('attendView').style.display = v==='a'?'':'none'
+  document.getElementById('tab-s').className = 'vtab '+(v==='s'?'vtab-on':'vtab-off')
+  document.getElementById('tab-a').className = 'vtab '+(v==='a'?'vtab-on':'vtab-off')
+  document.getElementById('exportBtn').textContent = v==='s'?'📤 导出排班':'📤 导出考勤'
+  updateInfobar()
+  render()
+}
+function updateInfobar() {
+  document.getElementById('infobar').innerHTML = VIEW==='s'
+    ? '科室：装备维护室（动力岗）&nbsp;|&nbsp; 四班倒 / 两人一班 &nbsp;|&nbsp; 点击日期行可编辑排班 &nbsp;|&nbsp; 点击备注列可添加说明'
+    : '考勤标记：<b>v</b>=出勤 &nbsp;<b>加</b>=加班 &nbsp;<b>△</b>=加班半天 &nbsp;|&nbsp; 左键切换 &nbsp;右键添加备注 &nbsp;|&nbsp; 夜餐费按中班次数×¥30计算'
+}
+function prevMonth() { if(S.month===1){S.month=12;S.year--}else S.month--; render() }
+function nextMonth() { if(S.month===12){S.month=1;S.year++}else S.month++; render() }
+function render() {
+  document.getElementById('monthDisplay').textContent = `${S.year}年${S.month}月`
+  if(VIEW==='s') { renderSched(); renderLogs() }
+  else           { renderAtt();   renderStats() }
+}
+
+// ═══════════════════════════════════════════════════════
+// Schedule rendering
+// ═══════════════════════════════════════════════════════
+function renderSched() {
+  document.getElementById('schedTitle').textContent = `${S.year}年${S.month}月排班表`
+
+  // Team legend
+  let lgd = ''
+  S.teams.forEach((t,i) => {
+    const names = t.memberIds.map(id=>byId(id)?.name||'?').join(' / ')
+    lgd += `<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 14px;border-radius:16px;background:${TEAM_BG[i]};color:${TEAM_COLORS[i]};border:1px solid ${TEAM_COLORS[i]};font-weight:bold;font-size:12px">
+      ${t.name} <span style="font-weight:400">${names}</span>
+    </span>`
+  })
+  document.getElementById('teamLegend').innerHTML = lgd
+
+  const days = dim(S.year, S.month)
+
+  // Header — single row
+  let h = '<thead><tr>'
+  h += '<th>日期</th>'
+  h += '<th>星期</th>'
+  h += '<th style="min-width:140px">值班班组</th>'
+  h += '<th class="th-emg" style="min-width:140px">后备应急班组</th>'
+  h += '<th class="th-leave" style="min-width:130px">休假人员</th>'
+  h += '<th class="th-remark" style="min-width:150px">备注</th>'
+  h += '</tr></thead><tbody>'
+
+  for(let d=1; d<=days; d++) {
+    const wk      = isWk(S.year,S.month,d)
+    const workers = gw(d)
+    const emgW    = emergencyWorkers(d)
+    const onLv    = onLeave(d)
+    const remark  = gRemark(d)
+
+    h += `<tr class="sched-row${wk?' sched-row-wk':''}">`
+    h += `<td class="td-date">${S.month}月${d}日</td>`
+    h += `<td class="td-dow">${DOW[dowOf(S.year,S.month,d)]}</td>`
+
+    // ── 值班班组（一列，显示班组名+两人圆形头像）
+    const team    = workers.length ? S.teams.find(t=>t.memberIds.includes(workers[0])) : null
+    const teamIdx = team ? S.teams.indexOf(team) : -1
+    if(workers.length) {
+      const bg = teamIdx>=0 ? TEAM_BG[teamIdx] : '#f5f5f5'
+      const fg = teamIdx>=0 ? TEAM_COLORS[teamIdx] : '#333'
+      const tags = workers.map(id=>{
+        const p=byId(id); if(!p) return ''
+        return `<span class="name-tag" style="background:${bg};color:${fg};border:1px solid ${fg}40">${p.abbr}</span>`
+      }).join('')
+      h += `<td class="td-team" style="background:${bg}88" onclick="openDay(${d})">
+        <span class="team-inner">
+          <span class="team-label" style="background:${fg}22;color:${fg}">${team?.name||''}</span>
+          ${tags}
+        </span>
+      </td>`
+    } else {
+      h += `<td class="td-team" onclick="openDay(${d})" style="color:#ccc;font-size:11px">点击排班</td>`
+    }
+
+    // ── 后备应急班组（默认=下个班组，可手动覆盖）
+    const isEmgOv   = !!gEmg(d)
+    const emgTeam   = emgW.length ? S.teams.find(t=>t.memberIds.includes(emgW[0])) : null
+    const emgTeamIdx= emgTeam ? S.teams.indexOf(emgTeam) : -1
+    if(emgW.length) {
+      if(isEmgOv) {
+        // Overridden — show with team colors + edit marker
+        const bg = emgTeamIdx>=0 ? TEAM_BG[emgTeamIdx] : '#f5f5f5'
+        const fg = emgTeamIdx>=0 ? TEAM_COLORS[emgTeamIdx] : '#333'
+        const tags = emgW.map(id=>{
+          const p=byId(id); if(!p) return ''
+          return `<span style="font-size:12px;font-weight:bold;padding:2px 8px;border-radius:4px;background:${bg};color:${fg};border:1px solid ${fg}40">${p.abbr}</span>`
+        }).join('')
+        h += `<td class="td-emg-override" style="background:${bg}55" onclick="openEmgPopup(event,${d})" title="已自定义（点击修改）">
+          <span class="emg-inner">
+            <span style="font-size:10px;color:${fg};padding:1px 5px">${emgTeam?.name||''}</span>${tags}
+            <span style="font-size:9px;color:#ff9800;margin-left:2px">✎</span>
+          </span>
+        </td>`
+      } else {
+        // Default — gray style + clickable
+        const tags = emgW.map(id=>{
+          const p=byId(id); if(!p) return ''
+          return `<span class="emg-tag">${p.abbr}</span>`
+        }).join('')
+        h += `<td class="td-emg" onclick="openEmgPopup(event,${d})">
+          <span class="emg-inner">
+            <span class="emg-label">${emgTeam?.name||''}</span>${tags}
+          </span>
+        </td>`
+      }
+    } else {
+      h += `<td class="td-emg" onclick="openEmgPopup(event,${d})" style="color:#ccc;font-size:11px">点击设置</td>`
+    }
+
+    // ── 休假人员（点击弹出勾选）
+    if(onLv.length) {
+      const chips = onLv.map(id=>{
+        const p=byId(id); if(!p) return ''
+        return `<span class="lchip" style="background:${p.bg};color:${p.color}">${p.abbr}</span>`
+      }).join('')
+      h += `<td class="td-leave" onclick="openLeavePopup(event,${d})"><span class="leave-chips">${chips}</span></td>`
+    } else {
+      h += `<td class="td-leave" onclick="openLeavePopup(event,${d})"><span class="td-leave-empty">点击选择</span></td>`
+    }
+
+    // ── 备注
+    h += `<td class="td-remark" onclick="openRemark(${d})" title="${remark}">${remark||''}</td>`
+    h += '</tr>'
+  }
+
+  document.getElementById('schedTable').innerHTML = h + '</tbody>'
+}
+
+function renderLogs() {
+  // Swap log
+  const swaps = swapLog()
+  document.getElementById('swapLog').innerHTML = swaps.length
+    ? swaps.slice().reverse().map(e => {
+        const orig=e.orig.map(id=>byId(id)?.name||'?').join('、')
+        const act =e.act.map( id=>byId(id)?.name||'?').join('、')
+        return `<div class="log-entry">${S.month}月${e.d}日 &nbsp;<b>${orig}</b> → <b>${act}</b>${e.r?' ('+e.r+')':''}
+          <span style="display:flex;gap:4px;margin-left:8px">
+            <button class="btn btn-blue" style="font-size:10px;padding:1px 6px" onclick="editSwap('${e.ts}')">编辑</button>
+            <button class="btn btn-gray" style="font-size:10px;padding:1px 6px" onclick="removeSwap('${e.ts}')">撤</button>
+          </span></div>`
+      }).join('')
+    : '<span style="color:#ccc;font-size:12px">暂无</span>'
+
+  // Leave log — summarise per person
+  const days = dim(S.year,S.month)
+  const summary = {}
+  for(let d=1;d<=days;d++) onLeave(d).forEach(id=>{ if(!summary[id]) summary[id]=[]; summary[id].push(d) })
+  const lh = Object.keys(summary).length
+    ? Object.entries(summary).map(([id,ds])=>{
+        const p=byId(parseInt(id)); if(!p) return ''
+        // group consecutive days
+        const ranges=[], sorted=ds.map(Number).sort((a,b)=>a-b)
+        let s=sorted[0],e=sorted[0]
+        for(let i=1;i<sorted.length;i++){
+          if(sorted[i]===e+1){e=sorted[i]}
+          else{ranges.push(s===e?`${s}日`:`${s}-${e}日`);s=e=sorted[i]}
+        }
+        ranges.push(s===e?`${s}日`:`${s}-${e}日`)
+        return `<div class="log-entry leave"><span style="color:${p.color};font-weight:bold">${p.name}</span>&nbsp;&nbsp;${S.month}月 ${ranges.join('、')}</div>`
+      }).join('')
+    : '<span style="color:#ccc;font-size:12px">暂无</span>'
+  // leaveLog section was removed from UI
+}
+
+// ═══════════════════════════════════════════════════════
+// Day edit
+// ═══════════════════════════════════════════════════════
+let _day=null, _origW=[]
+function openDay(d) {
+  _day=d; _origW=[...gw(d)]
+  const wk = isWk(S.year,S.month,d)
+  document.getElementById('dayTitle').innerHTML = `${S.month}月${d}日（${wk?'<span style="color:#c0392b">'+DOW[dowOf(S.year,S.month,d)]+'</span>':DOW[dowOf(S.year,S.month,d)]}）编辑排班`
+  const opts = S.staff.map(p=>`<option value="${p.id}">${p.name}（${p.abbr}）</option>`).join('')
+  const cur  = gw(d)
+  let b = ''
+  // Quick team buttons
+  S.teams.forEach((t,i) => {
+    const ns = t.memberIds.map(id=>byId(id)?.abbr||'').join('+')
+    b += `<button class="btn" style="margin:2px;background:${TEAM_BG[i]};color:${TEAM_COLORS[i]};border:1px solid ${TEAM_COLORS[i]};padding:3px 10px;font-size:12px" onclick="pickTeam('${t.id}')">${t.name} ${ns}</button>`
+  })
+  b += `<label style="margin-top:10px">值班人员 1</label><select id="w0"><option value="">—</option>${opts}</select>`
+  b += `<label>值班人员 2</label><select id="w1"><option value="">—</option>${opts}</select>`
+  b += `<div id="swapReasonBox" style="display:none"><label>换班原因（可选）</label><input type="text" id="swapReason" placeholder="请假/出差..."></div>`
+  document.getElementById('dayBody').innerHTML = b
+  if(cur[0]) document.getElementById('w0').value=cur[0]
+  if(cur[1]) document.getElementById('w1').value=cur[1]
+  document.getElementById('w0').onchange = checkSwapBox
+  document.getElementById('w1').onchange = checkSwapBox
+  checkSwapBox()
+  document.getElementById('dayOv').classList.add('show')
+}
+function pickTeam(tid) {
+  const t=teamById(tid)
+  if(t){ document.getElementById('w0').value=t.memberIds[0]||''; document.getElementById('w1').value=t.memberIds[1]||'' }
+  checkSwapBox()
+}
+function checkSwapBox() {
+  const a=[parseInt(document.getElementById('w0').value)||0, parseInt(document.getElementById('w1').value)||0].filter(Boolean)
+  const isSwap = _origW.length===2 && a.length===2 && a.sort().join()!==_origW.slice().sort().join()
+  document.getElementById('swapReasonBox').style.display = isSwap?'':'none'
+}
+function saveDay() {
+  const w0=parseInt(document.getElementById('w0').value)||0
+  const w1=parseInt(document.getElementById('w1').value)||0
+  if(!w0||!w1){alert('请选择两名值班人员');return}
+  if(w0===w1){alert('两人不能相同');return}
+  const sel=[w0,w1]
+  if(_origW.length===2 && sel.slice().sort().join()!==_origW.slice().sort().join()) {
+    const r = document.getElementById('swapReason')?.value||''
+    addSwap({d:_day,orig:_origW,act:sel,r,ts:Date.now().toString()})
+  }
+  sw(_day,sel); closeOv('dayOv'); renderSched(); renderLogs()
+}
+function clearDay() { sw(_day,[]); closeOv('dayOv'); renderSched() }
+function removeSwap(ts) { ms().swapLog=(ms().swapLog||[]).filter(e=>e.ts!==ts); persist(); renderLogs() }
+
+let _swapEditTs = null
+function editSwap(ts) {
+  const entry = (ms().swapLog||[]).find(e=>e.ts===ts); if(!entry) return
+  _swapEditTs = ts
+  const orig = entry.orig.map(id=>byId(id)?.name||'?').join('、')
+  const act  = entry.act.map( id=>byId(id)?.name||'?').join('、')
+  document.getElementById('swapEditTitle').textContent = `${S.month}月${entry.d}日 ${orig} → ${act}`
+  document.getElementById('swapEditReason').value = entry.r||''
+  document.getElementById('swapEditOv').classList.add('show')
+}
+function saveSwapEdit() {
+  if(!_swapEditTs) return
+  const entry = (ms().swapLog||[]).find(e=>e.ts===_swapEditTs); if(!entry) return
+  entry.r = document.getElementById('swapEditReason').value.trim()
+  persist(); closeOv('swapEditOv'); renderLogs()
+}
+
+// ═══════════════════════════════════════════════════════
+// Remark edit
+// ═══════════════════════════════════════════════════════
+let _remarkDay=null
+function openRemark(d) {
+  _remarkDay=d
+  document.getElementById('remarkTitle').textContent=`${S.month}月${d}日 备注`
+  document.getElementById('remarkInput').value=gRemark(d)
+  document.getElementById('remarkOv').classList.add('show')
+}
+function saveRemark()  { sRemark(_remarkDay,document.getElementById('remarkInput').value.trim()); closeOv('remarkOv'); renderSched() }
+function clearRemark() { sRemark(_remarkDay,''); closeOv('remarkOv'); renderSched() }
+
+// ═══════════════════════════════════════════════════════
+// Auto schedule
+// ═══════════════════════════════════════════════════════
+function showAutoModal() {
+  document.getElementById('autoStart').innerHTML = S.teams.map(t=>`<option value="${t.id}">${t.name}（${t.memberIds.map(id=>byId(id)?.name||'').join('+')}）</option>`).join('')
+  document.getElementById('autoOv').classList.add('show')
+}
+function runAuto() {
+  const startIdx = S.teams.findIndex(t=>t.id===document.getElementById('autoStart').value)
+  const ovw = document.getElementById('autoOvw').checked
+  for(let d=1;d<=dim(S.year,S.month);d++) {
+    if(!ovw && gw(d).length) continue
+    sw(d,[...S.teams[(startIdx+d-1)%S.teams.length].memberIds])
+  }
+  closeOv('autoOv'); renderSched()
+}
+
+// ═══════════════════════════════════════════════════════
+// Team setup
+// ═══════════════════════════════════════════════════════
+function showTeamSetup() {
+  const opts = S.staff.map(p=>`<option value="${p.id}">${p.name}（${p.abbr}）</option>`).join('')
+  let b = ''
+  S.teams.forEach((t,i) => {
+    b += `<div class="team-block" style="background:${TEAM_BG[i]};border-left:4px solid ${TEAM_COLORS[i]}">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <b style="color:${TEAM_COLORS[i]}">${t.name}</b>
+        <input type="text" id="tn_${t.id}" value="${t.name}" style="width:60px;padding:3px 6px;font-size:12px">
+      </div>
+      <label>成员1</label><select id="tm0_${t.id}"><option value="">—</option>${opts}</select>
+      <label>成员2</label><select id="tm1_${t.id}"><option value="">—</option>${opts}</select>
+    </div>`
+  })
+  document.getElementById('teamBody').innerHTML = b
+  S.teams.forEach(t => {
+    const s0=document.getElementById(`tm0_${t.id}`), s1=document.getElementById(`tm1_${t.id}`)
+    if(s0&&t.memberIds[0]) s0.value=t.memberIds[0]
+    if(s1&&t.memberIds[1]) s1.value=t.memberIds[1]
+  })
+  document.getElementById('teamOv').classList.add('show')
+}
+function saveTeams() {
+  S.teams.forEach(t => {
+    const n=document.getElementById(`tn_${t.id}`)?.value.trim(); if(n) t.name=n
+    const m0=parseInt(document.getElementById(`tm0_${t.id}`)?.value)||0
+    const m1=parseInt(document.getElementById(`tm1_${t.id}`)?.value)||0
+    t.memberIds=[m0,m1].filter(Boolean)
+  })
+  persist(); closeOv('teamOv'); renderSched()
+}
+
+// ═══════════════════════════════════════════════════════
+// Leave popup (per-day click)
+// ═══════════════════════════════════════════════════════
+let _lpDay = null
+function openLeavePopup(e, d) {
+  e.stopPropagation()
+  _lpDay = d
+  const popup = document.getElementById('leavePopup')
+  document.getElementById('lpTitle').textContent = `${S.month}月${d}日 · 休假人员`
+  const cur = onLeave(d)
+  let rows = ''
+  S.staff.forEach(p => {
+    const checked = cur.includes(p.id)
+    rows += `<label class="lp-row">
+      <input class="lp-check" type="checkbox" value="${p.id}" ${checked?'checked':''} onchange="toggleLeave(${d},${p.id});renderSched();renderLogs()">
+      <span class="lp-dot" style="background:${p.color}"></span>
+      <span>${p.name}</span>
+    </label>`
+  })
+  document.getElementById('lpRows').innerHTML = rows
+  // Position near click
+  const x = Math.min(e.clientX, window.innerWidth-200)
+  const y = Math.min(e.clientY+8, window.innerHeight-300)
+  popup.style.left = x+'px'
+  popup.style.top  = y+'px'
+  popup.style.display = 'block'
+}
+function closeLeavePopup() { document.getElementById('leavePopup').style.display='none'; _lpDay=null }
+function clearLeaveDay()   { if(_lpDay) setLeaveDay(_lpDay,[]); closeLeavePopup(); renderSched(); renderLogs() }
+
+// ═══════════════════════════════════════════════════════
+// Emergency team popup
+// ═══════════════════════════════════════════════════════
+let _emgDay = null
+function openEmgPopup(e, d) {
+  e.stopPropagation()
+  _emgDay = d
+  document.getElementById('emgTitle').textContent = `${S.month}月${d}日 · 后备应急班组`
+  // Quick team buttons
+  let btns = ''
+  S.teams.forEach((t,i) => {
+    const ns = t.memberIds.map(id=>byId(id)?.abbr||'').join('+')
+    btns += `<button class="btn" style="background:${TEAM_BG[i]};color:${TEAM_COLORS[i]};border:1px solid ${TEAM_COLORS[i]};font-size:11px;padding:2px 8px" onclick="pickEmgTeam('${t.id}')">${t.name} ${ns}</button>`
+  })
+  document.getElementById('emgTeamBtns').innerHTML = btns
+  // Individual selects — pre-fill with current (override or default)
+  const cur = gEmg(d) || emergencyWorkersDefault(d)
+  const opts = S.staff.map(p=>`<option value="${p.id}">${p.name}（${p.abbr}）</option>`).join('')
+  document.getElementById('emgCustomRows').innerHTML =
+    `<label style="font-size:11px;color:#555">人员1</label>
+     <select id="emgW0" style="width:100%;padding:4px;font-size:12px;border:1px solid #ccc;border-radius:4px;margin-bottom:4px"><option value="">—</option>${opts}</select>
+     <label style="font-size:11px;color:#555">人员2</label>
+     <select id="emgW1" style="width:100%;padding:4px;font-size:12px;border:1px solid #ccc;border-radius:4px"><option value="">—</option>${opts}</select>`
+  if(cur[0]) document.getElementById('emgW0').value = cur[0]
+  if(cur[1]) document.getElementById('emgW1').value = cur[1]
+  // Position near click
+  const x = Math.min(e.clientX, window.innerWidth-240)
+  const y = Math.min(e.clientY+8, window.innerHeight-360)
+  const popup = document.getElementById('emgPopup')
+  popup.style.left = x+'px'; popup.style.top = y+'px'; popup.style.display = 'block'
+}
+function closeEmgPopup() { document.getElementById('emgPopup').style.display='none'; _emgDay=null }
+function pickEmgTeam(tid) {
+  const t=teamById(tid); if(!t) return
+  document.getElementById('emgW0').value = t.memberIds[0]||''
+  document.getElementById('emgW1').value = t.memberIds[1]||''
+}
+function saveEmgCustom() {
+  if(!_emgDay) return
+  const w0=parseInt(document.getElementById('emgW0').value)||0
+  const w1=parseInt(document.getElementById('emgW1').value)||0
+  if(!w0&&!w1) { clearEmg(_emgDay) } else { sEmg(_emgDay,[w0,w1].filter(Boolean)) }
+  closeEmgPopup(); renderSched()
+}
+function resetEmg() { if(_emgDay){ clearEmg(_emgDay); closeEmgPopup(); renderSched() } }
+
+// Close popups on outside click
+document.addEventListener('click', e => {
+  const p=document.getElementById('leavePopup')
+  if(p.style.display==='block' && !p.contains(e.target)) closeLeavePopup()
+  const ep=document.getElementById('emgPopup')
+  if(ep.style.display==='block' && !ep.contains(e.target)) closeEmgPopup()
+})
+
+function clearLog(type) {
+  if(type==='swap'){ if(confirm('清空换班记录？')){ms().swapLog=[];persist();renderLogs()} }
+  else {
+    if(confirm('清空本月所有休假记录？')){
+      S.leave[cmk()]={}; persist(); renderSched(); renderLogs()
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// Apply schedule → attendance
+// ═══════════════════════════════════════════════════════
+function applyToAtt() {
+  const days=dim(S.year,S.month)
+  const hasSched=Object.keys(ms()).filter(k=>!isNaN(k)&&ms()[k].length).length
+  if(!hasSched){alert('请先完成排班');return}
+  const ovw=confirm('[确定] 覆盖现有考勤（清空本月所有标记后重新生成）\n[取消] 仅填补空白格')
+  if(ovw) {
+    // 先清空本月所有班次标记，保留备注
+    const cur = ad()
+    Object.keys(cur).forEach(k => { if(!k.endsWith('|_n')) delete cur[k] })
+  }
+  for(let d=1;d<=days;d++) {
+    gw(d).forEach(id => {
+      if(d>1)    { if(ovw||!gm(id,'短班',d-1)) sm(id,'短班',d-1,'v') }
+      if(ovw||!gm(id,'中班',d)) sm(id,'中班',d,'v')
+      if(ovw||!gm(id,'晚班',d)) sm(id,'晚班',d,'v')
+      if(d<days) { if(ovw||!gm(id,'早班',d+1)) sm(id,'早班',d+1,'v') }
+    })
+  }
+  alert('考勤已生成！'); setView('a')
+}
+
+// ═══════════════════════════════════════════════════════
+// Attendance rendering
+// ═══════════════════════════════════════════════════════
+const ROW_BG = ['#fafafa','#eef6ff','#f0fff4','#fffbf0','#fdf0ff','#f0ffff','#fffff0','#fff0f5']
+function renderAtt() {
+  const days=dim(S.year,S.month)
+  let h='<thead><tr>'
+  h+='<th class="s0">序号</th><th class="s1">姓名</th><th class="s2">班别</th>'
+  h+='<th style="min-width:36px">夜餐<br>补助</th><th style="min-width:30px">合计</th>'
+  for(let d=1;d<=days;d++) {
+    const wk=isWk(S.year,S.month,d)
+    h+=`<th class="${wk?'wkend':''}" style="min-width:22px">${d}<br><span style="font-size:9px">${DOW[dowOf(S.year,S.month,d)]}</span></th>`
+  }
+  h+='<th style="min-width:50px;background:#e65100;color:white">夜餐费</th>'
+  h+='<th style="min-width:54px;background:#0d47a1;color:white">月工时</th>'
+  h+='<th style="min-width:100px;background:#1a237e;color:white">备注</th>'
+  h+='</tr></thead><tbody>'
+  S.staff.forEach((p,pi)=>{
+    const bg=ROW_BG[pi%ROW_BG.length]
+    SHIFTS.forEach((sh,si)=>{
+      const cnt=sc(p.id,sh.key)
+      h+=`<tr style="background:${bg}">`
+      if(si===0){
+        h+=`<td class="s0" rowspan="5" style="background:${bg};font-weight:bold">${pi+1}</td>`
+        h+=`<td class="s1" rowspan="5" style="background:${bg};font-weight:bold">${p.name}</td>`
+      }
+      h+=`<td class="s2" style="background:${bg}">${sh.label}</td>`
+      h+=`<td>${sh.nightMeal?NIGHT_MEAL:''}</td>`
+      h+=`<td class="ctotal">${cnt>0?cnt:''}</td>`
+      for(let d=1;d<=days;d++){
+        const v=gm(p.id,sh.key,d), wk=isWk(S.year,S.month,d)
+        const mc=v==='v'?'mv':v==='加'?'mj':v==='△'?'mt':''
+        h+=`<td class="mc${wk?' wkend':''}" onclick="clickMark(${p.id},'${sh.key}',${d})" oncontextmenu="openNote(event,${p.id})"><span class="${mc}">${v}</span></td>`
+      }
+      if(si===0){
+        const fee=nmf(p.id), hrs=mhrs(p.id), note=gn(p.id)
+        h+=`<td class="cnf"   rowspan="5">${fee>0?'¥'+fee:''}</td>`
+        h+=`<td class="chrs"  rowspan="5">${hrs>0?hrs.toFixed(1)+'h':''}</td>`
+        h+=`<td class="cnote" rowspan="5" title="${note}" onclick="openNote(event,${p.id})">${note||'<span style="color:#ccc">备注</span>'}</td>`
+      }
+      h+='</tr>'
+    })
+  })
+  document.getElementById('atTable').innerHTML=h+'</tbody>'
+}
+function renderStats(){
+  let h=''
+  S.staff.forEach(p=>{
+    const fee=nmf(p.id),hrs=mhrs(p.id)
+    const tags=SHIFTS.map(sh=>{const c=sc(p.id,sh.key);return c>0?`<span class="stag">${sh.key}×${c}</span>`:''}).join('')
+    h+=`<div class="stats-card"><div style="font-weight:bold;color:#1a3a6b;margin-bottom:4px">${p.name}</div>
+      <div style="font-size:11px;color:#555;line-height:1.6">${tags||'暂无'}<br>月工时 <b>${hrs.toFixed(1)}h</b> &nbsp; 夜餐费 <b>¥${fee}</b></div></div>`
+  })
+  document.getElementById('statsGrid').innerHTML=h
+}
+function clickMark(id,sh,d){sm(id,sh,d,cycle(gm(id,sh,d)));renderAtt();renderStats()}
+
+let _nId=null
+function openNote(e,id){e.preventDefault();_nId=id;const p=byId(id);document.getElementById('noteCtx').textContent=`${p?.name} ${S.year}年${S.month}月`;document.getElementById('noteInput').value=gn(id);document.getElementById('noteOv').classList.add('show')}
+function saveNote(){if(_nId){sn(_nId,document.getElementById('noteInput').value.trim());render()}closeOv('noteOv')}
+function clearNote(){if(_nId){sn(_nId,'');render()}closeOv('noteOv')}
+
+// ═══════════════════════════════════════════════════════
+// Staff management
+// ═══════════════════════════════════════════════════════
+function showSettings(){
+  let h=''
+  S.staff.forEach((p,i)=>{
+    h+=`<div class="sli">
+      <span style="width:20px;text-align:right;color:#888;font-size:11px">${i+1}</span>
+      <input type="text" id="sn_${p.id}" value="${p.name}" style="flex:2">
+      <input type="text" id="sa_${p.id}" value="${p.abbr}" style="flex:0 0 50px;text-align:center" placeholder="缩写">
+      <input type="color" id="sc_${p.id}" value="${p.color}" style="flex:0 0 36px;padding:2px;cursor:pointer">
+      <button class="btn btn-red" style="padding:3px 8px" onclick="removeStaff(${p.id})">删</button>
+    </div>`
+  })
+  document.getElementById('staffList').innerHTML=h
+  document.getElementById('staffOv').classList.add('show')
+}
+function addStaff(){const mid=Math.max(0,...S.staff.map(x=>x.id));const i=S.staff.length%PERSON_COLORS.length;S.staff.push({id:mid+1,name:'新员工',abbr:'新',color:PERSON_COLORS[i],bg:PERSON_BG[i]});showSettings()}
+function removeStaff(id){if(confirm('确定删除？')){S.staff=S.staff.filter(x=>x.id!==id);showSettings()}}
+function saveStaff(){
+  S.staff.forEach(p=>{
+    const n=document.getElementById(`sn_${p.id}`)?.value.trim();if(n) p.name=n
+    const a=document.getElementById(`sa_${p.id}`)?.value.trim();if(a) p.abbr=a
+    const c=document.getElementById(`sc_${p.id}`)?.value;if(c) p.color=c
+  })
+  persist();closeOv('staffOv');render()
+}
+
+// ═══════════════════════════════════════════════════════
+// Import (attendance)
+// ═══════════════════════════════════════════════════════
+function showImport(){document.getElementById('fileInput').click()}
+function handleFile(e){
+  const f=e.target.files[0];if(!f)return
+  const reader=new FileReader()
+  reader.onload=ev=>{
+    try{
+      const wb=XLSX.read(ev.target.result,{type:'binary'})
+      let imported=0
+      wb.SheetNames.forEach(name=>{
+        const m=parseInt(name);if(m<1||m>12)return
+        const raw=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:''})
+        let yr=S.year
+        for(const row of raw.slice(0,5)) for(const c of row){const x=String(c).match(/(\d{4})年/);if(x){yr=parseInt(x[1]);break}}
+        parseSheet(wb.Sheets[name],yr,m);imported++
+      })
+      if(imported===0){parseSheet(wb.Sheets[wb.SheetNames[0]],S.year,S.month);imported=1}
+      render();alert(`导入成功！共 ${imported} 个月。`)
+    }catch(err){alert('导入失败：'+err.message);console.error(err)}
+  }
+  reader.readAsBinaryString(f);e.target.value=''
+}
+function parseSheet(sheet,yr,mo){
+  const raw=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''})
+  const k=mk(yr,mo);if(!S.data[k]) S.data[k]={}
+  let hRow=-1
+  for(let r=0;r<raw.length;r++) if(raw[r].some(c=>String(c).trim()==='序号')){hRow=r;break}
+  if(hRow<0)return
+  const days=dim(yr,mo);let curId=null
+  for(let r=hRow+1;r<raw.length;r++){
+    const row=raw[r],seq=row[1],name=String(row[2]||'').trim(),shLb=String(row[3]||'').trim()
+    if(seq!==''&&seq!==null&&String(seq).match(/^\d/)&&name){
+      let ex=S.staff.find(x=>x.name===name)
+      if(!ex){const mid=Math.max(0,...S.staff.map(x=>x.id));const idx=S.staff.length%PERSON_COLORS.length;ex={id:mid+1,name,abbr:name[0],color:PERSON_COLORS[idx],bg:PERSON_BG[idx]};S.staff.push(ex)}
+      curId=ex.id
+    }
+    if(!curId)continue
+    const shKey=SHIFT_MAP[shLb]||Object.entries(SHIFT_MAP).find(([kk])=>shLb.includes(kk.split('0')[0]))?.[1]
+    if(!shKey)continue
+    const sk2=`${curId}|${shKey}`;if(!S.data[k][sk2]) S.data[k][sk2]={marks:{},note:''}
+    for(let d=1;d<=days;d++){
+      const v=String(row[5+d]||'').trim()
+      if(v==='v'||v==='V'||v==='✓') S.data[k][sk2].marks[d]='v'
+      else if(v==='加') S.data[k][sk2].marks[d]='加'
+      else if(v==='△'||v==='▲') S.data[k][sk2].marks[d]='△'
+    }
+    for(let c=6;c<row.length;c++){
+      const v=String(row[c]||'').trim()
+      if(v.length>4&&!['v','V','加','△','▲'].includes(v)) S.data[k][`${curId}|_n`]=(S.data[k][`${curId}|_n`]||'')+v
+    }
+  }
+  persist()
+}
+
+// ═══════════════════════════════════════════════════════
+// Export
+// ═══════════════════════════════════════════════════════
+function doExport() {
+  if(VIEW==='s') exportSched()
+  else           exportAtt().catch(e=>alert('导出失败：'+e.message))
+}
+
+// ── Export Schedule ──
+function exportSched() {
+  const days=dim(S.year,S.month), wb=XLSX.utils.book_new(), rows=[], merges=[]
+
+  // Title row
+  rows.push([`${S.year}年${S.month}月排班表`])
+  merges.push({s:{r:0,c:0},e:{r:0,c:4}})
+  rows.push([])
+
+  // Header
+  rows.push(['日期','星期','08:30-次日08:30\n正常值班班组','后备应急班组','休假人员','备注'])
+
+  // Data
+  for(let d=1;d<=days;d++){
+    const wk=isWk(S.year,S.month,d)
+    const workers=gw(d), emgW=emergencyWorkers(d), onLv=onLeave(d)
+    const team    = workers.length ? S.teams.find(t=>t.memberIds.includes(workers[0])) : null
+    const emgTeam = emgW.length   ? S.teams.find(t=>t.memberIds.includes(emgW[0]))   : null
+    const normalStr = team
+      ? `${team.name}  ${workers.map(id=>byId(id)?.abbr||'').join('  ')}`
+      : ''
+    const emgStr = emgTeam
+      ? `${emgTeam.name}  ${emgW.map(id=>byId(id)?.abbr||'').join('  ')}`
+      : ''
+    const leaveStr = onLv.map(id=>byId(id)?.abbr||'').join('  ')
+    rows.push([
+      `${S.month}月${d}日`,
+      wk ? '★'+DOW[dowOf(S.year,S.month,d)] : DOW[dowOf(S.year,S.month,d)],
+      normalStr, emgStr, leaveStr, gRemark(d)||''
+    ])
+  }
+
+  const ws=XLSX.utils.aoa_to_sheet(rows)
+  ws['!merges']=merges
+  ws['!cols']=[{wch:9},{wch:5},{wch:16},{wch:14},{wch:14},{wch:22}]
+  ws['!rows']=[ {hpt:22},{hpt:6},{hpt:18}, ...Array(days).fill({hpt:18}) ]
+  XLSX.utils.book_append_sheet(wb,ws,`${S.month}月排班`)
+  XLSX.writeFile(wb,`装备维护室（动力岗）${S.year}年${S.month}月排班表.xlsx`)
+}
+
+// ── Export Attendance ──
+async function exportAtt() {
+  const days = dim(S.year, S.month)
+  // lastC: 0-based col index of 月度工时; in ExcelJS (1-based) it is col lastC+1
+  const lastC = 6 + days + 3
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet(`${S.month}月考勤`)
+
+  ws.columns = [
+    {width:2},{width:4},{width:8},{width:18},{width:8},{width:5},
+    ...Array(days).fill({width:3}),
+    {width:7},{width:2},{width:12},{width:8}
+  ]
+
+  const thin = {style:'thin'}
+  const bd   = {top:thin, left:thin, bottom:thin, right:thin}
+  // addRow helper: returns 1-based row number
+  const AR = d => ws.addRow(d).number
+
+  // Rows 1-3: blank
+  AR([]); AR([]); AR([])
+
+  // Row 4: Title
+  const tR = AR(['', `深圳市空管实业发展有限公司技术保障部${S.year}年${String(S.month).padStart(2,'0')}月考勤表`])
+  ws.getRow(tR).height = 22
+  ws.mergeCells(tR, 2, tR, lastC+1)
+  ws.getCell(tR, 2).alignment = {horizontal:'center', vertical:'middle'}
+  ws.getCell(tR, 2).font = {bold:true, size:14}
+
+  // Row 5: Dept
+  const dR = AR(['', `科室：装备维护室（动力岗）         总数：${S.staff.length} 人`])
+  ws.mergeCells(dR, 2, dR, lastC+1)
+
+  // Row 6: Instructions
+  const iR = AR(['','说明：①业务班出勤时间：行政班08:30-12:00 13:30-16:30  中班08:30-19:30（工时计算时扣除30分钟用餐时间）  短班19:30-21:30 晚班21:30-24:00   早班00:00-8:30（早班有夜餐费）\n     ②加班一个用"加"表示；加班半个用"△"表示'])
+  ws.mergeCells(iR, 2, iR, lastC+1)
+  ws.getCell(iR, 2).alignment = {wrapText:true, vertical:'top'}
+
+  // Row 7: Header
+  const hr = ['','序号','姓名','班别','夜餐补助标准','合计']
+  for (let d = 1; d <= days; d++) hr.push(d)
+  hr.push('夜餐费','','员工签字','月度工时')
+  const hR = AR(hr)
+  ws.getRow(hR).height = 20
+  for (let c = 2; c <= lastC+1; c++) {
+    const cell = ws.getCell(hR, c)
+    cell.border = bd
+    cell.alignment = {horizontal:'center', vertical:'middle', wrapText:true}
+    cell.font = {bold:true}
+  }
+
+  // Data rows
+  S.staff.forEach((p, pi) => {
+    let pStart = -1
+    SHIFTS.forEach((sh, si) => {
+      const rowData = ['']
+      if (si===0) rowData.push(pi+1, p.name); else rowData.push('','')
+      const origLabel = {
+        '行政班':'行政班08:30-16:30','中班':'中班08:30-19:30',
+        '短班':'短班19:30-21:30','晚班':'晚班21:30-24:00','早班':'早班00:00-08:30'
+      }[sh.key]
+      rowData.push(origLabel)
+      rowData.push(sh.nightMeal ? NIGHT_MEAL : 0)
+      const cnt = sc(p.id, sh.key); rowData.push(cnt > 0 ? cnt : '')
+      for (let d = 1; d <= days; d++) rowData.push(gm(p.id, sh.key, d) || '')
+      if (si===0) {
+        const fee = nmf(p.id), hrs = mhrs(p.id)
+        rowData.push(fee>0?fee:'', '', gn(p.id)||'', hrs>0?hrs:'')
+      }
+      const r = AR(rowData)
+      if (si===0) pStart = r
+      ws.getRow(r).height = 18
+      // Borders for all data columns
+      for (let c = 2; c <= lastC+1; c++) ws.getCell(r, c).border = bd
+      // Center alignment: 序号, 姓名, and all day columns
+      ws.getCell(r, 2).alignment = {horizontal:'center', vertical:'middle'}
+      ws.getCell(r, 3).alignment = {horizontal:'center', vertical:'middle'}
+      for (let c = 7; c <= 6+days; c++) ws.getCell(r, c).alignment = {horizontal:'center', vertical:'middle'}
+    })
+    // Merges (1-based): 序号=2, 姓名=3, 夜餐费=lastC-2, 员工签字=lastC, 月度工时=lastC+1
+    ws.mergeCells(pStart, 2,       pStart+4, 2)
+    ws.mergeCells(pStart, 3,       pStart+4, 3)
+    ws.mergeCells(pStart, lastC-2, pStart+4, lastC-2)
+    ws.mergeCells(pStart, lastC,   pStart+4, lastC)
+    ws.mergeCells(pStart, lastC+1, pStart+4, lastC+1)
+    ws.getCell(pStart, 2).alignment       = {horizontal:'center', vertical:'middle'}
+    ws.getCell(pStart, 3).alignment       = {horizontal:'center', vertical:'middle'}
+    ws.getCell(pStart, lastC-2).alignment = {horizontal:'center', vertical:'middle'}
+    ws.getCell(pStart, lastC).alignment   = {horizontal:'center', vertical:'middle'}
+    ws.getCell(pStart, lastC+1).alignment = {horizontal:'center', vertical:'middle'}
+  })
+
+  // Footer
+  AR(['','备注'])
+  AR([])
+  const appRow = (lbl, dt) => AR(['','','',lbl,...Array(19).fill(''),dt])
+  appRow('岗位核准人：','确认日期：')
+  appRow('技保部审批人：','审批日期：')
+  AR([])
+  appRow('经办人：','经办日期：')
+  AR([])
+  appRow('人力资源部审批人：','部门审批日期：')
+  AR([])
+  appRow('财务部门审批人：','部门审批日期：')
+  AR([])
+  // Notes row — red font
+  const nR = AR(['','注意事项(勿随考勤表一同打印)：\n1、适逢1日为法定节假日的，备注中需注明31日晚班值班人员名单。\n2、有半个加班情况的在"合计"一栏中需根据实际情况标注数字。（22:00以后的夜班才有夜餐补助）\n3、夜餐补助费用在末尾一列算出来。\n4、考勤要依实际情况报送，遇台风假、法定节假日、培训、出差等特殊情况，需在考勤表中备注说明。台风假、节假日如果安排员工休息的，考勤表不能打上"√"，打"√"既视为出勤。\n5、每季度末报本季度人员超时情况。每年的3、6、9、12月末上报，上报方式详见模板。季度工时超过500小时的部分即视为加班，每超时8小时计加班1天，不足0.5天部分按0.5天算。不足1天部分按1天算。\n上报方式详见：《XX部2017年第X季度超时统计（模板）》'])
+  ws.mergeCells(nR, 2, nR, lastC+1)
+  ws.getCell(nR, 2).font      = {color:{argb:'FFFF0000'}}
+  ws.getCell(nR, 2).alignment = {wrapText:true, vertical:'top'}
+
+  // Write and download
+  const buf  = await wb.xlsx.writeBuffer()
+  const blob = new Blob([buf], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
+  const a    = document.createElement('a')
+  a.href     = URL.createObjectURL(blob)
+  a.download = `装备维护室（动力岗）${S.year}年${S.month}月考勤表.xlsx`
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
+// ═══════════════════════════════════════════════════════
+// Backup / Restore
+// ═══════════════════════════════════════════════════════
+function backupData() {
+  const payload = { staff:S.staff, teams:S.teams, schedule:S.schedule, leave:S.leave, data:S.data, _backup: new Date().toLocaleString('zh-CN') }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `装备维护室数据备份_${new Date().toISOString().slice(0,10)}.json`
+  a.click()
+}
+
+function restoreData(e) {
+  const f = e.target.files[0]; if(!f) return
+  const reader = new FileReader()
+  reader.onload = ev => {
+    try {
+      const p = JSON.parse(ev.target.result)
+      if(!p.staff || !p.data) { alert('备份文件格式不正确'); return }
+      if(!confirm(`确定恢复备份（${p._backup||'未知时间'}）？\n当前数据将被覆盖。`)) return
+      if(p.staff)    S.staff    = p.staff
+      if(p.teams)    S.teams    = p.teams
+      if(p.schedule) S.schedule = p.schedule
+      if(p.leave)    S.leave    = p.leave
+      if(p.data)     S.data     = p.data
+      persist(); render()
+      alert('恢复成功！')
+    } catch(err) { alert('恢复失败：' + err.message) }
+  }
+  reader.readAsText(f)
+  e.target.value = ''
+}
+
+// ═══════════════════════════════════════════════════════
+// Util
+// ═══════════════════════════════════════════════════════
+function closeOv(id){ document.getElementById(id).classList.remove('show') }
+
+// ═══════════════════════════════════════════════════════
+// Init
+// ═══════════════════════════════════════════════════════
+initFS().then(() => setView('s')).catch(() => { load(); setView('s') })
+</script>
+</body>
+</html>
